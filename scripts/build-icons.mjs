@@ -1,11 +1,11 @@
-// Builds the app icon, Android adaptive icon, native splash images and favicon
-// from the drawing in src/features/opening/kantaArt.ts.
+// Builds the app icon, Android adaptive icon, favicon, native splash images and
+// the opening's animation layers from the drawing in src/features/opening/kantaArt.ts.
 //
 // Run with: npm run icons
 // Then rebuild the native app (npm run android / npm run ios) to see them;
 // Expo Go keeps its own icon and splash.
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { Resvg } from '@resvg/resvg-js';
 
 import {
@@ -46,6 +46,8 @@ const rect = ({ x, y, width, height, rx }, fill) =>
 
 const bar = (b, fill) => rect({ x: b.x, y: b.y, width: BAR_WIDTH, height: b.height, rx: BAR_RADIUS }, fill);
 
+const circlePath = (cx, cy, r) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+
 function defs({ bars }) {
   return `<defs>
 <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">${stops(COLORS.tile)}</linearGradient>
@@ -59,6 +61,7 @@ function defs({ bars }) {
 <stop offset="1" stop-color="#9DB8D6" stop-opacity="0.3"/>
 </radialGradient>
 <clipPath id="lens"><circle cx="${LENS.cx}" cy="${LENS.cy}" r="${LENS.glassR}"/></clipPath>
+<clipPath id="outsideLens"><path clip-rule="evenodd" d="M-50 -50H150V150H-50Z ${circlePath(LENS.cx, LENS.cy, LENS.glassR)}"/></clipPath>
 <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
 <feDropShadow dx="${SHADOW.dx}" dy="${SHADOW.dy}" stdDeviation="${SHADOW.blur}" flood-color="${SHADOW.color}" flood-opacity="${SHADOW.opacity}"/>
 </filter>
@@ -94,17 +97,23 @@ ${lensContents(COLORS.iconGlassBg)}
 ${highlight()}`;
 }
 
-// The still first frame of the opening: no tile, handle and rim each shadowed.
-function splashMark(mode) {
+// The opening's first frame, as the layers OpeningOverlay animates separately.
+// The bars stop at the glass so they cannot show through it once the glass
+// fades; the opaque lens contents hide the difference in the still frame.
+// The rim is drawn at twice the size because it stays visible deepest into the zoom.
+function splashLayers(mode) {
   const p = SPLASH[mode];
-  return `${BARS.map((b) => bar(b, 'url(#bar)')).join('')}
-${baseline(p.bars[0])}
-${lensContents(p.glassBg)}
-<g filter="url(#shadow)">${handle()}</g>
-${glass()}
-<g filter="url(#shadow)">${rim()}</g>
-${highlight()}`;
+  return [
+    { name: `bars-${mode}`, size: SIZE, body: `<g clip-path="url(#outsideLens)">${BARS.map((b) => bar(b, 'url(#bar)')).join('')}${baseline(p.bars[0])}</g>` },
+    { name: `lens-${mode}`, size: SIZE, body: lensContents(p.glassBg) },
+    { name: 'handle', size: SIZE, body: `<g filter="url(#shadow)">${handle()}</g>` },
+    { name: 'glass', size: SIZE, body: glass() },
+    { name: 'rim', size: SIZE * 2, body: `<g filter="url(#shadow)">${rim()}</g>${highlight()}` },
+  ];
 }
+
+// The native splash is the same layers flattened, so the hand-over has no seam.
+const splashMark = (mode) => splashLayers(mode).map((l) => l.body).join('');
 
 const svg = (viewBox, bars, body) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">${defs({ bars })}${body}</svg>`;
@@ -147,6 +156,7 @@ function checkAppJson() {
 }
 
 checkAppJson();
+mkdirSync(new URL('assets/opening/', ROOT), { recursive: true });
 
 const light = SPLASH.light.bars;
 
@@ -174,4 +184,7 @@ for (const mode of ['light', 'dark']) {
   const image = render(svg('0 0 100 100', SPLASH[mode].bars, splashMark(mode)), SIZE);
   checkInsideCircle(image, (SPLASH_CIRCLE_RADIUS / (100 * SPLASH_UNIT)) * SIZE, `splash circle (${mode})`);
   write(mode === 'light' ? 'assets/splash-icon.png' : 'assets/splash-icon-dark.png', image);
+  for (const layer of splashLayers(mode)) {
+    write(`assets/opening/${layer.name}.png`, render(svg('0 0 100 100', SPLASH[mode].bars, layer.body), layer.size));
+  }
 }

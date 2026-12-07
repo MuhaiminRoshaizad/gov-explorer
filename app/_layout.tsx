@@ -10,19 +10,24 @@ import {
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack as RouterStack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
+import { useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ScrollProvider } from '@/components/system/ScrollContext';
 import { StateProvider } from '@/data/StateContext';
+import { OpeningOverlay } from '@/features/opening/OpeningOverlay';
 import { I18nProvider } from '@/i18n';
 import { queryClient } from '@/lib/queryClient';
 import { ThemeProvider, useTheme } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+// The opening draws the splash's exact frame before hiding it, so Android's
+// default 400 ms fade would only ghost the still splash over the zoom.
+SplashScreen.setOptions({ duration: 0, fade: false });
 
 export default function RootLayout() {
+  const [opening, setOpening] = useState(true);
   const [fontsLoaded] = useFonts({
     Inter_300Light,
     Inter_400Regular,
@@ -32,12 +37,7 @@ export default function RootLayout() {
     Inter_800ExtraBold,
   });
 
-  useEffect(() => {
-    if (fontsLoaded) {
-      SplashScreen.hideAsync().catch(() => {});
-    }
-  }, [fontsLoaded]);
-
+  // OpeningOverlay hides the native splash once its own first frame is ready.
   if (!fontsLoaded) return null;
 
   return (
@@ -55,6 +55,7 @@ export default function RootLayout() {
           </ThemeProvider>
         </QueryClientProvider>
       </SafeAreaProvider>
+      {opening && <OpeningOverlay onDone={() => setOpening(false)} />}
     </GestureHandlerRootView>
   );
 }

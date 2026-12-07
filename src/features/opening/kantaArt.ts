@@ -1,6 +1,7 @@
 // The Kanta mark: five bars and a gold-rimmed lens magnifying the tallest one.
 // This file is the single source for the drawing. scripts/build-icons.mjs turns
-// it into the app icon and native splash PNGs.
+// it into the app icon, the native splash and the opening's image layers.
+// OpeningOverlay reads the lens position from it to line its zoom up with them.
 //
 // Everything is in units of a 100 x 100 box, the visible area of the iOS icon.
 // The file has no imports so Node can load it directly (type stripping).
